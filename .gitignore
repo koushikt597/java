@@ -1,0 +1,7 @@
+.env
+backend/.gradle/
+backend/build/
+*.class
+*.log
+.DS_Store
+Thumbs.db

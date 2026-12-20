@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kerala Transport Fare Calculator</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 22V10" />
+          <path d="M12 10C12 6 8.5 3 4 3c0 4.5 3 7 8 7Z" />
+          <path d="M12 10c0-4 3.5-7 8-7 0 4.5-3 7-8 7Z" />
+        </svg>
+      </div>
+      <div>
+        <h1>Kerala Transport Fare Calculator</h1>
+        <p class="subtitle">Calculate your journey fare instantly</p>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- Mode Banner -->
+    <div id="modeBanner" class="mode-banner hidden" role="status" aria-live="polite"></div>
+
+    <!-- Section 1: Select Your Journey -->
+    <section class="card" aria-labelledby="journey-heading">
+      <div class="section-head">
+        <div>
+          <span class="step-label">Section 1</span>
+          <h2 id="journey-heading" class="section-title">Select Your Journey</h2>
+        </div>
+        <button type="button" id="resetBtn" class="btn btn-secondary btn-sm">Reset Journey</button>
+      </div>
+
+      <p id="mapInstruction" class="section-desc">
+        Search for a starting location and destination, or click directly on the map (1st click: green start marker, 2nd click: red destination marker).
+      </p>
+
+      <!-- Live Google Maps Controls -->
+      <div id="googleControls" class="form-grid">
+        <div class="form-group">
+          <label for="originInput">
+            <span class="dot dot-green" aria-hidden="true"></span>
+            Starting Location
+          </label>
+          <input
+            type="text"
+            id="originInput"
+            placeholder="Search starting location in Kerala"
+            autocomplete="off"
+          />
+          <span id="originAddress" class="address-caption">Not selected</span>
+        </div>
+
+        <div class="form-group">
+          <label for="destinationInput">
+            <span class="dot dot-red" aria-hidden="true"></span>
+            Destination
+          </label>
+          <input
+            type="text"
+            id="destinationInput"
+            placeholder="Search destination in Kerala"
+            autocomplete="off"
+          />
+          <span id="destinationAddress" class="address-caption">Not selected</span>
+        </div>
+      </div>
+
+      <!-- Demo Mode Controls (shown only when GOOGLE_MAPS_API_KEY is missing) -->
+      <div id="demoControls" class="form-grid hidden">
+        <div class="form-group">
+          <label for="demoOrigin">
+            <span class="dot dot-green" aria-hidden="true"></span>
+            Starting Location <span class="mini-tag">Demo</span>
+          </label>
+          <select id="demoOrigin">
+            <option value="">-- Select starting location --</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="demoDestination">
+            <span class="dot dot-red" aria-hidden="true"></span>
+            Destination <span class="mini-tag">Demo</span>
+          </label>
+          <select id="demoDestination">
+            <option value="">-- Select destination --</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Map Container -->
+      <div class="map-wrapper">
+        <div id="map" class="map-canvas" aria-label="Interactive journey map"></div>
+
+        <!-- Demo Route Preview (shown only in Demo Mode) -->
+        <div id="demoMapPreview" class="demo-map hidden" aria-label="Demo mode route preview">
+          <svg id="demoSvg" viewBox="0 0 680 280" role="img" aria-label="Sample Kerala route visualization">
+            <defs>
+              <pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse">
+                <path d="M 34 0 L 0 0 0 34" fill="none" stroke="#dcebe1" stroke-width="1" />
+              </pattern>
+            </defs>
+            <rect width="680" height="280" fill="#f1f8f3" />
+            <rect width="680" height="280" fill="url(#grid)" />
+            <path d="M 0 210 Q 170 160 340 190 T 680 120" fill="none" stroke="#c8e3d2" stroke-width="14" stroke-linecap="round" />
+            <path d="M 90 0 Q 220 130 350 140 T 580 280" fill="none" stroke="#d9ece0" stroke-width="10" stroke-linecap="round" />
+            <g id="demoRouteLayer"></g>
+            <g id="demoMarkersLayer"></g>
+          </svg>
+          <div class="demo-map-caption" id="demoMapCaption">
+            Demo Mode: Select two sample Kerala locations above to preview a sample road route and test the Java Spring Boot fare API.
+          </div>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="routeLoading" class="loading-overlay hidden" aria-live="polite">
+          <div class="spinner" aria-hidden="true"></div>
+          <span id="loadingText">Calculating road route...</span>
+        </div>
+      </div>
+
+      <!-- Route Error -->
+      <p id="routeError" class="status-error hidden" role="alert" aria-live="polite"></p>
+
+      <!-- Route Summary Strip -->
+      <div id="routeSummary" class="route-summary hidden" aria-live="polite">
+        <div class="summary-item">
+          <span class="summary-label">Road Distance</span>
+          <strong id="summaryDistance">-</strong>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Estimated Travel Time</span>
+          <strong id="summaryDuration">-</strong>
+        </div>
+        <div class="summary-item">
+          <span class="summary-label">Route Source</span>
+          <strong id="summarySource">-</strong>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Transport Selection -->
+    <section class="card" aria-labelledby="transport-heading">
+      <span class="step-label">Section 2</span>
+      <h2 id="transport-heading" class="section-title">Transport Selection</h2>
+      <p class="section-desc">
+        Choose your transport mode. Each card corresponds to a Java subclass extending <code>Transport</code>.
+      </p>
+
+      <div class="transport-grid" role="radiogroup" aria-label="Transport modes">
+        <button type="button" class="transport-card selected" data-mode="Bus" role="radio" aria-checked="true">
+          <div class="transport-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="3" width="16" height="14" rx="2" />
+              <path d="M4 11h16" />
+              <path d="M8 17v3M16 17v3" />
+              <circle cx="8" cy="14" r="1" />
+              <circle cx="16" cy="14" r="1" />
+            </svg>
+          </div>
+          <h3>Bus</h3>
+          <span class="multiplier-pill">1.0x multiplier</span>
+          <span class="class-name">class Bus extends Transport</span>
+        </button>
+
+        <button type="button" class="transport-card" data-mode="Auto Rickshaw" role="radio" aria-checked="false">
+          <div class="transport-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 17V9l3-4h8l3 4v8H5Z" />
+              <path d="M5 12h14" />
+              <circle cx="7.5" cy="18.5" r="1.5" />
+              <circle cx="16.5" cy="18.5" r="1.5" />
+            </svg>
+          </div>
+          <h3>Auto Rickshaw</h3>
+          <span class="multiplier-pill">1.2x multiplier</span>
+          <span class="class-name">class AutoRickshaw extends Transport</span>
+        </button>
+
+        <button type="button" class="transport-card" data-mode="Taxi" role="radio" aria-checked="false">
+          <div class="transport-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 5h6l1 3H8l1-3Z" />
+              <path d="M4 13l2-5h12l2 5v5H4v-5Z" />
+              <path d="M4 13h16" />
+              <circle cx="7.5" cy="18" r="1.5" />
+              <circle cx="16.5" cy="18" r="1.5" />
+            </svg>
+          </div>
+          <h3>Taxi</h3>
+          <span class="multiplier-pill">1.5x multiplier</span>
+          <span class="class-name">class Taxi extends Transport</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Section 3: Fare Calculation -->
+    <section class="card" aria-labelledby="fare-heading">
+      <span class="step-label">Section 3</span>
+      <h2 id="fare-heading" class="section-title">Fare Calculation</h2>
+      <p class="section-desc">
+        Calculates your fare via the Java Spring Boot endpoint <code>POST /api/fare/calculate</code> using progressive distance slabs and runtime polymorphism.
+      </p>
+
+      <div class="action-row">
+        <button type="button" id="calculateBtn" class="btn btn-primary">
+          Calculate Fare
+        </button>
+        <span id="calcHint" class="calc-hint">Select both starting location and destination to enable calculation.</span>
+      </div>
+
+      <p id="fareError" class="status-error hidden" role="alert" aria-live="polite"></p>
+
+      <div id="resultCard" class="result-card hidden" aria-live="polite">
+        <div class="result-header">
+          <div>
+            <span class="result-label">Final Estimated Fare</span>
+            <p id="finalFare" class="result-total">₹0.00</p>
+          </div>
+          <div class="badge-group">
+            <span id="resultModeBadge" class="badge badge-dark">Bus</span>
+            <span id="resultSourceBadge" class="badge badge-light">Live Route</span>
+          </div>
+        </div>
+
+        <div class="result-details">
+          <div class="detail-item">
+            <span class="detail-label">Road Distance</span>
+            <span class="detail-value" id="resultDistance">-</span>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">Travel Duration</span>
+            <span class="detail-value" id="resultDuration">-</span>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">Base Fare (Java Slabs)</span>
+            <span class="detail-value" id="resultBaseFare">-</span>
+          </div>
+          <div class="detail-item">
+            <span class="detail-label">Transport Multiplier</span>
+            <span class="detail-value" id="resultMultiplier">-</span>
+          </div>
+        </div>
+
+        <div class="slab-note">
+          <strong>Progressive slabs applied in Java:</strong>
+          First 1 km: ₹30 flat &middot; Next 4 km: ₹20/km &middot; Next 5 km: ₹15/km &middot; Above 10 km: ₹10/km.
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <p>Java Mini Project | Transport Fare Calculator Using Polymorphism</p>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>
