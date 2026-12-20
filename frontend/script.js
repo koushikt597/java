@@ -554,6 +554,55 @@ function renderRouteSummary() {
   showElement(routeSummary);
 }
 
+// Local polymorphism fallback (used ONLY when the Spring Boot backend is not reachable, e.g. static Vercel preview)
+class LocalTransport {
+  constructor(modeName, multiplier) {
+    this.modeName = modeName;
+    this.multiplier = multiplier;
+  }
+  calculateBaseFare(distance) {
+    let baseFare = 30.0;
+    if (distance > 1.0) baseFare += Math.min(distance - 1.0, 4.0) * 20.0;
+    if (distance > 5.0) baseFare += Math.min(distance - 5.0, 5.0) * 15.0;
+    if (distance > 10.0) baseFare += (distance - 10.0) * 10.0;
+    return Math.round((baseFare + Number.EPSILON) * 100) / 100;
+  }
+  calculateFare(distance) {
+    const baseFare = this.calculateBaseFare(distance);
+    return Math.round((baseFare * this.multiplier + Number.EPSILON) * 100) / 100;
+  }
+}
+
+class LocalBus extends LocalTransport {
+  constructor() { super("Bus", 1.0); }
+}
+
+class LocalAutoRickshaw extends LocalTransport {
+  constructor() { super("Auto Rickshaw", 1.2); }
+}
+
+class LocalTaxi extends LocalTransport {
+  constructor() { super("Taxi", 1.5); }
+}
+
+function calculateLocallyFallback(distance, mode) {
+  let transport;
+  const normalized = (mode || "").trim().toLowerCase();
+  if (normalized === "bus") transport = new LocalBus();
+  else if (normalized.includes("auto")) transport = new LocalAutoRickshaw();
+  else if (normalized === "taxi") transport = new LocalTaxi();
+  else throw new Error("Invalid transport mode.");
+
+  const roundedDistance = Math.round((distance + Number.EPSILON) * 100) / 100;
+  return {
+    distance: roundedDistance,
+    transportMode: transport.modeName,
+    baseFare: transport.calculateBaseFare(roundedDistance),
+    multiplier: transport.multiplier,
+    finalFare: transport.calculateFare(roundedDistance)
+  };
+}
+
 async function requestFareFromBackend() {
   clearError(fareError);
 
@@ -578,30 +627,51 @@ async function requestFareFromBackend() {
       })
     });
 
+    if (response.status === 404 || response.status === 405) {
+      throw new Error("BACKEND_UNAVAILABLE");
+    }
+
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      throw new Error("BACKEND_UNAVAILABLE");
+    }
+
     const data = await response.json();
     if (!response.ok) {
       throw new Error(data.error || "Fare calculation failed.");
     }
 
     state.hasCalculatedOnce = true;
-    renderFareResult(data);
+    renderFareResult(data, false);
   } catch (err) {
-    showError(
-      fareError,
-      `Could not reach the Java Spring Boot backend at POST /api/fare/calculate (${err.message}). Make sure the backend server is running.`
-    );
+    if (err.message === "BACKEND_UNAVAILABLE" || err instanceof TypeError) {
+      // Static hosting (e.g. Vercel without a deployed Java Spring Boot server)
+      const fallbackData = calculateLocallyFallback(state.routeDistanceKm, state.selectedMode);
+      state.hasCalculatedOnce = true;
+      renderFareResult(fallbackData, true);
+    } else {
+      showError(
+        fareError,
+        `Could not calculate fare (${err.message}).`
+      );
+    }
   } finally {
     calculateBtn.textContent = originalText;
     updateCalcButtonState();
   }
 }
 
-function renderFareResult(data) {
+function renderFareResult(data, usedLocalFallback = false) {
   finalFareEl.textContent = formatCurrency(data.finalFare);
   resultModeBadgeEl.textContent = data.transportMode;
 
-  resultSourceBadgeEl.textContent = state.routeSource;
-  resultSourceBadgeEl.className = state.demoMode ? "badge badge-demo" : "badge badge-light";
+  if (usedLocalFallback) {
+    resultSourceBadgeEl.textContent = `${state.routeSource} · Local Calc`;
+    resultSourceBadgeEl.className = "badge badge-demo";
+  } else {
+    resultSourceBadgeEl.textContent = state.routeSource;
+    resultSourceBadgeEl.className = state.demoMode ? "badge badge-demo" : "badge badge-light";
+  }
 
   resultDistanceEl.textContent = `${Number(data.distance).toFixed(2)} km`;
   resultDurationEl.textContent = state.routeDurationText || "-";
