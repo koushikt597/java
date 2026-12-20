@@ -4,13 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Kerala Transport Fare Calculator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <div class="brand-mark" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <header class="topbar">
+    <div class="topbar-brand">
+      <div class="brand-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M12 22V10" />
           <path d="M12 10C12 6 8.5 3 4 3c0 4.5 3 7 8 7Z" />
           <path d="M12 10c0-4 3.5-7 8-7 0 4.5-3 7-8 7Z" />
@@ -18,249 +21,221 @@
       </div>
       <div>
         <h1>Kerala Transport Fare Calculator</h1>
-        <p class="subtitle">Calculate your journey fare instantly</p>
       </div>
+    </div>
+
+    <div id="statusPill" class="status-pill status-loading" role="status" aria-live="polite">
+      <span class="status-dot"></span>
+      <span id="statusText">Connecting...</span>
     </div>
   </header>
 
-  <main class="container main-content">
-    <!-- Mode Banner -->
-    <div id="modeBanner" class="mode-banner hidden" role="status" aria-live="polite"></div>
-
-    <!-- Section 1: Select Your Journey -->
-    <section class="card" aria-labelledby="journey-heading">
-      <div class="section-head">
-        <div>
-          <span class="step-label">Section 1</span>
-          <h2 id="journey-heading" class="section-title">Select Your Journey</h2>
-        </div>
-        <button type="button" id="resetBtn" class="btn btn-secondary btn-sm">Reset Journey</button>
-      </div>
-
-      <p id="mapInstruction" class="section-desc">
-        Search for a starting location and destination, or click directly on the map (1st click: green start marker, 2nd click: red destination marker).
-      </p>
-
-      <!-- Live Google Maps Controls -->
-      <div id="googleControls" class="form-grid">
-        <div class="form-group">
-          <label for="originInput">
-            <span class="dot dot-green" aria-hidden="true"></span>
-            Starting Location
-          </label>
-          <input
-            type="text"
-            id="originInput"
-            placeholder="Search starting location in Kerala"
-            autocomplete="off"
-          />
-          <span id="originAddress" class="address-caption">Not selected</span>
-        </div>
-
-        <div class="form-group">
-          <label for="destinationInput">
-            <span class="dot dot-red" aria-hidden="true"></span>
-            Destination
-          </label>
-          <input
-            type="text"
-            id="destinationInput"
-            placeholder="Search destination in Kerala"
-            autocomplete="off"
-          />
-          <span id="destinationAddress" class="address-caption">Not selected</span>
-        </div>
-      </div>
-
-      <!-- Demo Mode Controls (shown only when GOOGLE_MAPS_API_KEY is missing) -->
-      <div id="demoControls" class="form-grid hidden">
-        <div class="form-group">
-          <label for="demoOrigin">
-            <span class="dot dot-green" aria-hidden="true"></span>
-            Starting Location <span class="mini-tag">Demo</span>
-          </label>
-          <select id="demoOrigin">
-            <option value="">-- Select starting location --</option>
-          </select>
-        </div>
-
-        <div class="form-group">
-          <label for="demoDestination">
-            <span class="dot dot-red" aria-hidden="true"></span>
-            Destination <span class="mini-tag">Demo</span>
-          </label>
-          <select id="demoDestination">
-            <option value="">-- Select destination --</option>
-          </select>
-        </div>
-      </div>
-
-      <!-- Map Container -->
-      <div class="map-wrapper">
-        <div id="map" class="map-canvas" aria-label="Interactive journey map"></div>
-
-        <!-- Demo Route Preview (shown only in Demo Mode) -->
-        <div id="demoMapPreview" class="demo-map hidden" aria-label="Demo mode route preview">
-          <svg id="demoSvg" viewBox="0 0 680 280" role="img" aria-label="Sample Kerala route visualization">
-            <defs>
-              <pattern id="grid" width="34" height="34" patternUnits="userSpaceOnUse">
-                <path d="M 34 0 L 0 0 0 34" fill="none" stroke="#dcebe1" stroke-width="1" />
-              </pattern>
-            </defs>
-            <rect width="680" height="280" fill="#f1f8f3" />
-            <rect width="680" height="280" fill="url(#grid)" />
-            <path d="M 0 210 Q 170 160 340 190 T 680 120" fill="none" stroke="#c8e3d2" stroke-width="14" stroke-linecap="round" />
-            <path d="M 90 0 Q 220 130 350 140 T 580 280" fill="none" stroke="#d9ece0" stroke-width="10" stroke-linecap="round" />
-            <g id="demoRouteLayer"></g>
-            <g id="demoMarkersLayer"></g>
-          </svg>
-          <div class="demo-map-caption" id="demoMapCaption">
-            Demo Mode: Select two sample Kerala locations above to preview a sample road route and test the Java Spring Boot fare API.
+  <main class="app-shell">
+    <!-- Left Control Panel -->
+    <aside class="sidebar">
+      <!-- Journey Picker -->
+      <section class="panel-card" aria-label="Select Journey">
+        <div class="panel-header-row">
+          <h2 class="panel-title">Plan your ride</h2>
+          <div class="map-target-toggle" role="group" aria-label="Map click target">
+            <button type="button" id="targetOriginBtn" class="target-btn active" title="Click map to set starting location">
+              <span class="dot-sm green"></span> Start
+            </button>
+            <button type="button" id="targetDestBtn" class="target-btn" title="Click map to set destination">
+              <span class="dot-sm red"></span> End
+            </button>
           </div>
         </div>
 
-        <!-- Loading Indicator -->
-        <div id="routeLoading" class="loading-overlay hidden" aria-live="polite">
-          <div class="spinner" aria-hidden="true"></div>
-          <span id="loadingText">Calculating road route...</span>
-        </div>
-      </div>
+        <div class="route-inputs-wrap">
+          <div class="route-rail" aria-hidden="true">
+            <span class="rail-dot green"></span>
+            <span class="rail-line"></span>
+            <span class="rail-dot red"></span>
+          </div>
 
-      <!-- Route Error -->
-      <p id="routeError" class="status-error hidden" role="alert" aria-live="polite"></p>
+          <div class="route-fields">
+            <!-- Starting Location Smart Dropdown -->
+            <div class="combo-field" id="originCombo">
+              <label for="originInput" class="sr-only">Starting Location</label>
+              <input
+                type="text"
+                id="originInput"
+                class="location-input"
+                placeholder="Enter starting location"
+                autocomplete="off"
+                aria-expanded="false"
+                aria-controls="originDropdown"
+              />
+              <button type="button" id="clearOriginBtn" class="clear-x hidden" aria-label="Clear starting location">&times;</button>
+              <div id="originDropdown" class="dropdown-panel hidden" role="listbox" aria-label="Starting location suggestions"></div>
+            </div>
 
-      <!-- Route Summary Strip -->
-      <div id="routeSummary" class="route-summary hidden" aria-live="polite">
-        <div class="summary-item">
-          <span class="summary-label">Road Distance</span>
-          <strong id="summaryDistance">-</strong>
-        </div>
-        <div class="summary-item">
-          <span class="summary-label">Estimated Travel Time</span>
-          <strong id="summaryDuration">-</strong>
-        </div>
-        <div class="summary-item">
-          <span class="summary-label">Route Source</span>
-          <strong id="summarySource">-</strong>
-        </div>
-      </div>
-    </section>
+            <!-- Destination Smart Dropdown -->
+            <div class="combo-field" id="destCombo">
+              <label for="destinationInput" class="sr-only">Destination</label>
+              <input
+                type="text"
+                id="destinationInput"
+                class="location-input"
+                placeholder="Where to?"
+                autocomplete="off"
+                aria-expanded="false"
+                aria-controls="destDropdown"
+              />
+              <button type="button" id="clearDestBtn" class="clear-x hidden" aria-label="Clear destination">&times;</button>
+              <div id="destDropdown" class="dropdown-panel hidden" role="listbox" aria-label="Destination suggestions"></div>
+            </div>
+          </div>
 
-    <!-- Section 2: Transport Selection -->
-    <section class="card" aria-labelledby="transport-heading">
-      <span class="step-label">Section 2</span>
-      <h2 id="transport-heading" class="section-title">Transport Selection</h2>
-      <p class="section-desc">
-        Choose your transport mode. Each card corresponds to a Java subclass extending <code>Transport</code>.
-      </p>
-
-      <div class="transport-grid" role="radiogroup" aria-label="Transport modes">
-        <button type="button" class="transport-card selected" data-mode="Bus" role="radio" aria-checked="true">
-          <div class="transport-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <rect x="4" y="3" width="16" height="14" rx="2" />
-              <path d="M4 11h16" />
-              <path d="M8 17v3M16 17v3" />
-              <circle cx="8" cy="14" r="1" />
-              <circle cx="16" cy="14" r="1" />
+          <button type="button" id="swapBtn" class="swap-btn" title="Swap starting location and destination" aria-label="Swap locations">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M7 16V4M7 4L3 8M7 4l4 4" />
+              <path d="M17 8v12m0 0l4-4m-4 4l-4-4" />
             </svg>
-          </div>
-          <h3>Bus</h3>
-          <span class="multiplier-pill">1.0x multiplier</span>
-          <span class="class-name">class Bus extends Transport</span>
-        </button>
+          </button>
+        </div>
 
-        <button type="button" class="transport-card" data-mode="Auto Rickshaw" role="radio" aria-checked="false">
-          <div class="transport-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M5 17V9l3-4h8l3 4v8H5Z" />
-              <path d="M5 12h14" />
-              <circle cx="7.5" cy="18.5" r="1.5" />
-              <circle cx="16.5" cy="18.5" r="1.5" />
-            </svg>
-          </div>
-          <h3>Auto Rickshaw</h3>
-          <span class="multiplier-pill">1.2x multiplier</span>
-          <span class="class-name">class AutoRickshaw extends Transport</span>
-        </button>
+        <p id="locationNotice" class="inline-notice hidden" role="status" aria-live="polite"></p>
+        <p id="routeError" class="inline-error hidden" role="alert" aria-live="polite"></p>
+      </section>
 
-        <button type="button" class="transport-card" data-mode="Taxi" role="radio" aria-checked="false">
-          <div class="transport-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M9 5h6l1 3H8l1-3Z" />
-              <path d="M4 13l2-5h12l2 5v5H4v-5Z" />
-              <path d="M4 13h16" />
-              <circle cx="7.5" cy="18" r="1.5" />
-              <circle cx="16.5" cy="18" r="1.5" />
-            </svg>
-          </div>
-          <h3>Taxi</h3>
-          <span class="multiplier-pill">1.5x multiplier</span>
-          <span class="class-name">class Taxi extends Transport</span>
-        </button>
-      </div>
-    </section>
+      <!-- Transport Selection -->
+      <section class="panel-card" aria-label="Transport Mode">
+        <h2 class="panel-title">Choose transport</h2>
+        <div class="transport-grid" role="radiogroup" aria-label="Transport modes">
+          <button type="button" class="transport-card selected" data-mode="Bus" role="radio" aria-checked="true">
+            <span class="transport-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="4" y="3" width="16" height="14" rx="2.5" />
+                <path d="M4 11h16" />
+                <path d="M8 17v3M16 17v3" />
+                <circle cx="8" cy="14" r="1" />
+                <circle cx="16" cy="14" r="1" />
+              </svg>
+            </span>
+            <span class="transport-name">Bus</span>
+            <span class="transport-mult">1.0x</span>
+          </button>
 
-    <!-- Section 3: Fare Calculation -->
-    <section class="card" aria-labelledby="fare-heading">
-      <span class="step-label">Section 3</span>
-      <h2 id="fare-heading" class="section-title">Fare Calculation</h2>
-      <p class="section-desc">
-        Calculates your fare via the Java Spring Boot endpoint <code>POST /api/fare/calculate</code> using progressive distance slabs and runtime polymorphism.
-      </p>
+          <button type="button" class="transport-card" data-mode="Auto Rickshaw" role="radio" aria-checked="false">
+            <span class="transport-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 17V9.5L8.2 5h7.6L19 9.5V17H5Z" />
+                <path d="M5 12h14" />
+                <circle cx="7.8" cy="18.2" r="1.6" />
+                <circle cx="16.2" cy="18.2" r="1.6" />
+              </svg>
+            </span>
+            <span class="transport-name">Auto</span>
+            <span class="transport-mult">1.2x</span>
+          </button>
 
-      <div class="action-row">
-        <button type="button" id="calculateBtn" class="btn btn-primary">
+          <button type="button" class="transport-card" data-mode="Taxi" role="radio" aria-checked="false">
+            <span class="transport-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M9.5 4.5h5l1 3h-7l1-3Z" />
+                <path d="M4 13l2-5.5h12L20 13v5H4v-5Z" />
+                <path d="M4 13h16" />
+                <circle cx="7.5" cy="18.5" r="1.5" />
+                <circle cx="16.5" cy="18.5" r="1.5" />
+              </svg>
+            </span>
+            <span class="transport-name">Taxi</span>
+            <span class="transport-mult">1.5x</span>
+          </button>
+        </div>
+
+        <button type="button" id="calculateBtn" class="btn-calculate" disabled>
           Calculate Fare
         </button>
-        <span id="calcHint" class="calc-hint">Select both starting location and destination to enable calculation.</span>
+
+        <p id="fareError" class="inline-error hidden" role="alert" aria-live="polite"></p>
+      </section>
+
+      <!-- Fare Result Card -->
+      <section id="resultCard" class="panel-card result-card hidden" aria-live="polite">
+        <div class="result-top">
+          <div>
+            <span class="result-eyebrow">Estimated Fare</span>
+            <p id="finalFare" class="final-fare">₹0.00</p>
+          </div>
+          <span id="resultModeBadge" class="mode-badge">Bus</span>
+        </div>
+
+        <div class="journey-summary">
+          <div class="journey-row">
+            <span class="dot-sm green"></span>
+            <span id="summaryOrigin" class="journey-text">-</span>
+          </div>
+          <div class="journey-row">
+            <span class="dot-sm red"></span>
+            <span id="summaryDest" class="journey-text">-</span>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-box">
+            <span class="metric-label">Distance</span>
+            <strong id="resultDistance">-</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Duration</span>
+            <strong id="resultDuration">-</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Base Fare</span>
+            <strong id="resultBaseFare">-</strong>
+          </div>
+          <div class="metric-box">
+            <span class="metric-label">Multiplier</span>
+            <strong id="resultMultiplier">-</strong>
+          </div>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Real Google Maps Area -->
+    <section class="map-section" aria-label="Interactive Google Map">
+      <div id="map" class="google-map"></div>
+
+      <!-- Floating Route Pill -->
+      <div id="mapRoutePill" class="map-route-pill hidden" aria-live="polite">
+        <strong id="pillDistance">-</strong>
+        <span class="pill-sep">&middot;</span>
+        <span id="pillDuration">-</span>
       </div>
 
-      <p id="fareError" class="status-error hidden" role="alert" aria-live="polite"></p>
+      <!-- Locate Me Button -->
+      <button type="button" id="locateMeBtn" class="locate-btn hidden" title="Center on my current location" aria-label="Use my current location">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v3M12 19v3M2 12h3M19 12h3" />
+          <circle cx="12" cy="12" r="9" opacity="0.25" />
+        </svg>
+      </button>
 
-      <div id="resultCard" class="result-card hidden" aria-live="polite">
-        <div class="result-header">
-          <div>
-            <span class="result-label">Final Estimated Fare</span>
-            <p id="finalFare" class="result-total">₹0.00</p>
-          </div>
-          <div class="badge-group">
-            <span id="resultModeBadge" class="badge badge-dark">Bus</span>
-            <span id="resultSourceBadge" class="badge badge-light">Live Route</span>
-          </div>
-        </div>
+      <!-- Route Loading Overlay -->
+      <div id="mapLoading" class="map-overlay hidden" aria-live="polite">
+        <div class="spinner" aria-hidden="true"></div>
+        <span id="mapLoadingText">Finding best road route...</span>
+      </div>
 
-        <div class="result-details">
-          <div class="detail-item">
-            <span class="detail-label">Road Distance</span>
-            <span class="detail-value" id="resultDistance">-</span>
-          </div>
-          <div class="detail-item">
-            <span class="detail-label">Travel Duration</span>
-            <span class="detail-value" id="resultDuration">-</span>
-          </div>
-          <div class="detail-item">
-            <span class="detail-label">Base Fare (Java Slabs)</span>
-            <span class="detail-value" id="resultBaseFare">-</span>
-          </div>
-          <div class="detail-item">
-            <span class="detail-label">Transport Multiplier</span>
-            <span class="detail-value" id="resultMultiplier">-</span>
-          </div>
-        </div>
-
-        <div class="slab-note">
-          <strong>Progressive slabs applied in Java:</strong>
-          First 1 km: ₹30 flat &middot; Next 4 km: ₹20/km &middot; Next 5 km: ₹15/km &middot; Above 10 km: ₹10/km.
+      <!-- Configuration / Error State (No Fake Map) -->
+      <div id="mapFallbackCard" class="map-config-overlay hidden" role="alert">
+        <div class="config-box">
+          <h3 id="configTitle">Google Maps Setup Required</h3>
+          <p id="configMessage">
+            Start the Java Spring Boot backend and configure <code>GOOGLE_MAPS_API_KEY</code> to load the live map.
+          </p>
+          <button type="button" id="retryInitBtn" class="btn-retry">Retry Connection</button>
         </div>
       </div>
     </section>
   </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <p>Java Mini Project | Transport Fare Calculator Using Polymorphism</p>
-    </div>
+  <footer class="footer">
+    <span>Java Mini Project &middot; Transport Fare Calculator Using Polymorphism</span>
   </footer>
 
   <script src="script.js"></script>
