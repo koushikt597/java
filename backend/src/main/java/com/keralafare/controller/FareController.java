@@ -3,7 +3,11 @@ package com.keralafare.controller;
 import com.keralafare.dto.ConfigResponse;
 import com.keralafare.dto.FareRequest;
 import com.keralafare.dto.FareResponse;
+import com.keralafare.dto.RouteRequest;
+import com.keralafare.dto.RouteResponse;
 import com.keralafare.service.FareCalculationService;
+import com.keralafare.service.GoogleRoutesService;
+import com.keralafare.service.GoogleRoutesService.RouteApiException;
 import jakarta.validation.Valid;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -23,17 +27,18 @@ import java.util.Map;
 public class FareController {
 
     private final FareCalculationService fareCalculationService;
+    private final GoogleRoutesService googleRoutesService;
 
     @Value("${google.maps.api-key:}")
     private String googleMapsApiKey;
 
-    public FareController(FareCalculationService fareCalculationService) {
+    public FareController(FareCalculationService fareCalculationService, GoogleRoutesService googleRoutesService) {
         this.fareCalculationService = fareCalculationService;
+        this.googleRoutesService = googleRoutesService;
     }
 
     /**
-     * Exposes frontend configuration for the browser-restricted Google Maps JS API key.
-     * Returns mapsEnabled=false when no environment variable is configured.
+     * Exposes browser-restricted Google Maps JS API key configuration.
      */
     @GetMapping("/config")
     public ConfigResponse getConfig() {
@@ -43,11 +48,20 @@ public class FareController {
     }
 
     /**
+     * Computes actual road route distance, duration, and encoded polyline via Google Routes API (v2).
+     *
+     * POST /api/route/compute
+     */
+    @PostMapping("/route/compute")
+    public ResponseEntity<RouteResponse> computeRoute(@Valid @RequestBody RouteRequest request) {
+        RouteResponse response = googleRoutesService.computeRoute(request);
+        return ResponseEntity.ok(response);
+    }
+
+    /**
      * Calculates transportation fare using Java runtime polymorphism.
      *
      * POST /api/fare/calculate
-     * Request:  { "distance": 15, "transportMode": "Taxi" }
-     * Response: { "distance": 15.0, "transportMode": "Taxi", "baseFare": 235.0, "multiplier": 1.5, "finalFare": 352.5 }
      */
     @PostMapping("/fare/calculate")
     public ResponseEntity<FareResponse> calculateFare(@Valid @RequestBody FareRequest request) {
@@ -58,10 +72,22 @@ public class FareController {
         return ResponseEntity.ok(response);
     }
 
+    @ExceptionHandler(RouteApiException.class)
+    public ResponseEntity<Map<String, String>> handleRouteApiError(RouteApiException ex) {
+        return ResponseEntity.status(ex.getHttpStatus())
+                .body(Map.of(
+                        "code", ex.getErrorCode(),
+                        "error", ex.getMessage()
+                ));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Map<String, String>> handleIllegalArgument(IllegalArgumentException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of("error", ex.getMessage()));
+                .body(Map.of(
+                        "code", "INVALID_ARGUMENT",
+                        "error", ex.getMessage()
+                ));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -71,6 +97,9 @@ public class FareController {
                 .findFirst()
                 .orElse("Invalid request parameters.");
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-                .body(Map.of("error", message));
+                .body(Map.of(
+                        "code", "INVALID_ARGUMENT",
+                        "error", message
+                ));
     }
 }

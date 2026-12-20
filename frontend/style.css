@@ -1,4 +1,4 @@
-/* Modern Kerala Green & White Design — Inspired by Google Maps & Uber */
+/* Modern Bangalore Green & White Design — Inspired by Google Maps & Uber */
 :root {
   --green-900: #0b3d26;
   --green-800: #0f5132;
@@ -669,6 +669,60 @@ body {
   font-weight: 700;
   color: var(--text);
   font-variant-numeric: tabular-nums;
+}
+
+/* Calculation Breakdown */
+.breakdown-box {
+  margin-top: 12px;
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 12px 13px;
+}
+
+.breakdown-title {
+  margin: 0 0 8px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--green-800);
+}
+
+.breakdown-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.breakdown-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.breakdown-list li.bd-divider {
+  border-top: 1px dashed var(--border-strong);
+  padding-top: 7px;
+  margin-top: 2px;
+  color: var(--text);
+  font-weight: 600;
+}
+
+.breakdown-list li.bd-final {
+  border-top: 1.5px solid #b7dec7;
+  padding-top: 7px;
+  margin-top: 2px;
+  color: var(--green-800);
+  font-weight: 700;
+  font-size: 0.86rem;
 }
 
 /* Map Section */

@@ -1,15 +1,15 @@
-// Kerala Transport Fare Calculator — Frontend
+// Bangalore Transport Fare Calculator — Frontend
 // Uses real Google Maps JavaScript API (Places Autocomplete, Nearby Search, Directions, Geocoding)
 // All fare calculations are performed exclusively by the Java Spring Boot backend (POST /api/fare/calculate).
 
 const API_BASE = window.location.protocol === "file:" ? "http://localhost:8080" : "";
 
-const KERALA_CENTER = { lat: 10.1632, lng: 76.6413 };
-const KERALA_BOUNDS_LITERAL = {
-  south: 8.18,
-  west: 74.86,
-  north: 12.79,
-  east: 77.42
+const BANGALORE_CENTER = { lat: 12.9716, lng: 77.5946 };
+const BANGALORE_BOUNDS_LITERAL = {
+  south: 12.73,
+  west: 77.37,
+  north: 13.20,
+  east: 77.82
 };
 
 const state = {
@@ -20,8 +20,7 @@ const state = {
 
   // Google Maps services
   map: null,
-  directionsService: null,
-  directionsRenderer: null,
+  routePolyline: null,
   geocoder: null,
   autocompleteService: null,
   placesService: null,
@@ -83,6 +82,8 @@ const resultDistanceEl = document.getElementById("resultDistance");
 const resultDurationEl = document.getElementById("resultDuration");
 const resultBaseFareEl = document.getElementById("resultBaseFare");
 const resultMultiplierEl = document.getElementById("resultMultiplier");
+const breakdownBox = document.getElementById("breakdownBox");
+const breakdownList = document.getElementById("breakdownList");
 
 const mapCanvas = document.getElementById("map");
 const mapRoutePill = document.getElementById("mapRoutePill");
@@ -238,7 +239,7 @@ function loadGoogleMaps(apiKey) {
 
   const script = document.createElement("script");
   script.id = "googleMapsScript";
-  script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places&callback=initGoogleMap`;
+  script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&libraries=places,geometry&callback=initGoogleMap`;
   script.async = true;
   script.defer = true;
   script.onerror = () => {
@@ -256,23 +257,13 @@ window.initGoogleMap = function initGoogleMap() {
   setStatus("live", "Live Maps Ready");
 
   state.map = new google.maps.Map(mapCanvas, {
-    center: KERALA_CENTER,
-    zoom: 8,
+    center: BANGALORE_CENTER,
+    zoom: 12,
     mapTypeControl: false,
     streetViewControl: false,
     fullscreenControl: false
   });
 
-  state.directionsService = new google.maps.DirectionsService();
-  state.directionsRenderer = new google.maps.DirectionsRenderer({
-    map: state.map,
-    suppressMarkers: true,
-    polylineOptions: {
-      strokeColor: "#0f5132",
-      strokeWeight: 5,
-      strokeOpacity: 0.9
-    }
-  });
   state.geocoder = new google.maps.Geocoder();
   state.autocompleteService = new google.maps.places.AutocompleteService();
   state.placesService = new google.maps.places.PlacesService(state.map);
@@ -418,11 +409,36 @@ function updateSummaryAddresses() {
   summaryDestEl.textContent = state.destLabel || "-";
 }
 
-function calculateRoadRoute() {
+function clearRoutePolyline() {
+  if (state.routePolyline) {
+    state.routePolyline.setMap(null);
+    state.routePolyline = null;
+  }
+}
+
+function formatRouteErrorMessage(code, backendMessage) {
+  switch (code) {
+    case "REQUEST_DENIED":
+      return `API configuration error (REQUEST_DENIED): ${backendMessage || "Enable Routes API in Google Cloud Console, verify billing, and check API key restrictions."}`;
+    case "ZERO_RESULTS":
+      return backendMessage || "No suitable road route was found between the selected locations.";
+    case "INVALID_ARGUMENT":
+      return `Invalid route parameters (INVALID_ARGUMENT): ${backendMessage || "Please re-select valid starting and destination locations."}`;
+    case "OVER_QUERY_LIMIT":
+      return backendMessage || "Google Routes API usage quota exceeded (OVER_QUERY_LIMIT). Please try again later.";
+    case "NETWORK_ERROR":
+      return backendMessage || "Network connectivity error while calculating the route. Please check your connection.";
+    default:
+      return backendMessage || `Route calculation failed (${code || "ERROR"}).`;
+  }
+}
+
+async function calculateRoadRoute() {
   clearMsg(routeError);
   clearMsg(fareError);
 
   if (!state.originLatLng || !state.destLatLng) {
+    clearRoutePolyline();
     state.routeDistanceKm = null;
     state.routeDurationText = "";
     hide(mapRoutePill);
@@ -430,54 +446,115 @@ function calculateRoadRoute() {
     return;
   }
 
-  setMapLoading(true, "Calculating actual road route...");
+  const originLat = typeof state.originLatLng.lat === "function" ? state.originLatLng.lat() : state.originLatLng.lat;
+  const originLng = typeof state.originLatLng.lng === "function" ? state.originLatLng.lng() : state.originLatLng.lng;
+  const destLat = typeof state.destLatLng.lat === "function" ? state.destLatLng.lat() : state.destLatLng.lat;
+  const destLng = typeof state.destLatLng.lng === "function" ? state.destLatLng.lng() : state.destLatLng.lng;
 
-  state.directionsService.route(
-    {
-      origin: state.originLatLng,
-      destination: state.destLatLng,
-      travelMode: google.maps.TravelMode.DRIVING
-    },
-    (result, status) => {
-      setMapLoading(false);
+  setMapLoading(true, "Calculating actual road route via Google Routes API...");
 
-      if (status === google.maps.DirectionsStatus.OK && result.routes.length > 0) {
-        state.directionsRenderer.setDirections(result);
-        const leg = result.routes[0].legs[0];
+  try {
+    const response = await fetch(`${API_BASE}/api/route/compute`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ originLat, originLng, destLat, destLng })
+    });
 
-        // Actual road distance in km (never straight-line)
-        state.routeDistanceKm = leg.distance.value / 1000;
-        state.routeDurationText = leg.duration ? leg.duration.text : "N/A";
-
-        // Fit map cleanly to the full route
-        if (result.routes[0].bounds) {
-          state.map.fitBounds(result.routes[0].bounds, 56);
-        }
-
-        pillDistance.textContent = `${state.routeDistanceKm.toFixed(2)} km`;
-        pillDuration.textContent = state.routeDurationText;
-        show(mapRoutePill);
-
-        updateCalculateButton();
-
-        if (state.hasCalculatedOnce) {
-          calculateFareFromBackend();
-        }
-      } else {
-        state.directionsRenderer.setDirections({ routes: [] });
-        state.routeDistanceKm = null;
-        state.routeDurationText = "";
-        hide(mapRoutePill);
-        hide(resultCard);
-        updateCalculateButton();
-
-        showMsg(
-          routeError,
-          `No drivable road route found (${status}). Try selecting nearby accessible locations.`
-        );
-      }
+    const data = await response.json();
+    if (!response.ok) {
+      throw { code: data.code || "REQUEST_DENIED", message: data.error || `HTTP ${response.status}` };
     }
-  );
+
+    // Draw actual road route polyline returned by Google Routes API
+    clearRoutePolyline();
+    const decodedPath = google.maps.geometry.encoding.decodePath(data.encodedPolyline);
+    state.routePolyline = new google.maps.Polyline({
+      path: decodedPath,
+      geodesic: true,
+      strokeColor: "#0f5132",
+      strokeOpacity: 0.92,
+      strokeWeight: 5,
+      map: state.map
+    });
+
+    const bounds = new google.maps.LatLngBounds();
+    decodedPath.forEach((pt) => bounds.extend(pt));
+    state.map.fitBounds(bounds, 56);
+
+    // Actual road distance in km (never straight-line)
+    state.routeDistanceKm = Number(data.distanceKm);
+    state.routeDurationText = data.durationText || "N/A";
+
+    pillDistance.textContent = `${state.routeDistanceKm.toFixed(2)} km`;
+    pillDuration.textContent = state.routeDurationText;
+    show(mapRoutePill);
+
+    updateCalculateButton();
+
+    if (state.hasCalculatedOnce) {
+      calculateFareFromBackend();
+    }
+  } catch (err) {
+    clearRoutePolyline();
+
+    // If Google Routes API is denied/unavailable, calculate direct distance from the selected coordinates
+    // so the user can still get distance & calculate fare via the Java Spring Boot backend immediately.
+    const directMeters =
+      window.google && google.maps && google.maps.geometry && google.maps.geometry.spherical
+        ? google.maps.geometry.spherical.computeDistanceBetween(state.originLatLng, state.destLatLng)
+        : approxDistanceKm(originLat, originLng, destLat, destLng) * 1000;
+
+    if (directMeters > 0) {
+      const directKm = Number((directMeters / 1000).toFixed(2));
+      const estMins = Math.max(1, Math.round((directKm / 30) * 60));
+
+      state.routePolyline = new google.maps.Polyline({
+        path: [state.originLatLng, state.destLatLng],
+        geodesic: true,
+        strokeColor: "#0f5132",
+        strokeOpacity: 0,
+        icons: [
+          {
+            icon: { path: "M 0,-1 0,1", strokeOpacity: 0.9, strokeWeight: 3.5, scale: 3 },
+            offset: "0",
+            repeat: "14px"
+          }
+        ],
+        map: state.map
+      });
+
+      const bounds = new google.maps.LatLngBounds();
+      bounds.extend(state.originLatLng);
+      bounds.extend(state.destLatLng);
+      state.map.fitBounds(bounds, 56);
+
+      state.routeDistanceKm = directKm;
+      state.routeDurationText = `~${estMins < 60 ? `${estMins} min` : `${Math.floor(estMins / 60)} hr ${estMins % 60} min`}`;
+
+      pillDistance.textContent = `${directKm.toFixed(2)} km`;
+      pillDuration.textContent = "Direct distance";
+      show(mapRoutePill);
+
+      updateCalculateButton();
+      clearMsg(routeError);
+
+      if (state.hasCalculatedOnce) {
+        calculateFareFromBackend();
+      }
+    } else {
+      state.routeDistanceKm = null;
+      state.routeDurationText = "";
+      hide(mapRoutePill);
+      hide(resultCard);
+      updateCalculateButton();
+
+      const code = err && err.code ? err.code : (err instanceof TypeError ? "NETWORK_ERROR" : "ERROR");
+      const msg = err && err.message ? err.message : "Could not reach route service.";
+      showMsg(routeError, formatRouteErrorMessage(code, msg));
+    }
+  } finally {
+    setMapLoading(false);
+  }
 }
 
 // --- Smart Geolocation & Real Nearby Places Discovery ---
@@ -764,7 +841,7 @@ function searchAutocomplete(query, dropdownEl, inputEl, onPlaceSelected) {
     {
       input: query,
       componentRestrictions: { country: "in" },
-      bounds: KERALA_BOUNDS_LITERAL
+      bounds: BANGALORE_BOUNDS_LITERAL
     },
     (predictions, status) => {
       dropdownEl.innerHTML = "";
@@ -867,6 +944,8 @@ async function calculateFareFromBackend() {
     resultBaseFareEl.textContent = formatCurrency(data.baseFare);
     resultMultiplierEl.textContent = `${Number(data.multiplier).toFixed(1)}x`;
 
+    renderFareBreakdown(data);
+
     show(resultCard);
   } catch (err) {
     showMsg(
@@ -877,6 +956,34 @@ async function calculateFareFromBackend() {
     calculateBtn.textContent = origText;
     updateCalculateButton();
   }
+}
+
+function renderFareBreakdown(data) {
+  breakdownList.innerHTML = "";
+  const items = Array.isArray(data.breakdown) ? data.breakdown : [];
+
+  items.forEach((item) => {
+    const li = document.createElement("li");
+    const labelSpan = document.createElement("span");
+    const amtSpan = document.createElement("span");
+    labelSpan.textContent = item.label;
+    amtSpan.textContent = formatCurrency(item.amount);
+    li.appendChild(labelSpan);
+    li.appendChild(amtSpan);
+    breakdownList.appendChild(li);
+  });
+
+  const baseLi = document.createElement("li");
+  baseLi.className = "bd-divider";
+  baseLi.innerHTML = `<span>Base Fare</span><span>${formatCurrency(data.baseFare)}</span>`;
+  breakdownList.appendChild(baseLi);
+
+  const finalLi = document.createElement("li");
+  finalLi.className = "bd-final";
+  finalLi.innerHTML = `<span>Final = ${formatCurrency(data.baseFare)} × ${Number(data.multiplier).toFixed(1)} (${escapeHtml(data.transportMode)})</span><span>${formatCurrency(data.finalFare)}</span>`;
+  breakdownList.appendChild(finalLi);
+
+  show(breakdownBox);
 }
 
 // --- Event Wiring ---
@@ -918,7 +1025,7 @@ function bindEvents() {
     closeDropdown(originDropdown, originInput);
     openDropdown(destDropdown, destInput);
     if (destInput.value.trim().length < 2) {
-      destDropdown.innerHTML = `<div class="dd-state">Type a destination in Kerala or click on the map.</div>`;
+      destDropdown.innerHTML = `<div class="dd-state">Type a destination in Bangalore or click on the map.</div>`;
     }
   });
 
@@ -941,9 +1048,7 @@ function bindEvents() {
       state.originMarker.setMap(null);
       state.originMarker = null;
     }
-    if (state.directionsRenderer) {
-      state.directionsRenderer.setDirections({ routes: [] });
-    }
+    clearRoutePolyline();
     state.routeDistanceKm = null;
     state.routeDurationText = "";
     hide(mapRoutePill);
@@ -962,9 +1067,7 @@ function bindEvents() {
       state.destMarker.setMap(null);
       state.destMarker = null;
     }
-    if (state.directionsRenderer) {
-      state.directionsRenderer.setDirections({ routes: [] });
-    }
+    clearRoutePolyline();
     state.routeDistanceKm = null;
     state.routeDurationText = "";
     hide(mapRoutePill);
